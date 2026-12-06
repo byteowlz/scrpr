@@ -56,6 +56,7 @@ Some commonly used extraction backends:
 | **tavily** | `-B tavily` | API key | JS-heavy sites, better quality |
 | **jina** | `-B jina` | Optional | Free, no auth needed, decent quality |
 | **arcticshift** | `-B arcticshift` | None | Archived Reddit posts and comments (auto-routed by default) |
+| **brwsr** | `-B brwsr` | brwsr Agent tabs grant | Rendered text from an explicitly chosen browser |
 
 ### Readability (Default)
 
@@ -94,6 +95,38 @@ Optional key for higher limits.
 ```bash
 scrpr https://example.com -B jina --format markdown
 ```
+
+### Browser extension (opt-in)
+
+Install `brwsr-bridge` and connect its Chromium extension on the browser host.
+Use `brwsr-bridge status` there to check the connection and find profile IDs.
+In the extension, enable **Agent tabs** in **Browser access** for the browser
+profile you want scrpr to use. This workspace can read sites signed in with
+that profile; choose a separate profile if you want to limit its access.
+
+```bash
+scrpr -B brwsr --format markdown 'https://example.com/'
+```
+
+scrpr opens an inactive tab labeled `scrpr` (a new workspace group is named
+`brwsr: scrpr`; an existing brwsr group is reused), waits for a document
+grant, reads at most 16,384 units of rendered text, and closes its own tab.
+The bridge refuses to close a tab you are using. The browser handles redirects;
+scrpr reads only the resulting granted document. There is no cookie export,
+automatic fallback to this backend, or external extractor fallback from it.
+
+Local is the default. To use a remote browser, add this to scrpr's TOML config:
+
+```toml
+[extraction.brwsr]
+ssh_host = "my-browser"  # SSH alias or user@host, or "" for local
+profile = ""             # set a brwsr profile ID if multiple profiles are connected
+```
+
+SSH uses existing noninteractive authentication and a known host key; the
+remote user's PATH must contain `brwsr-bridge`. Use `--config` to select
+between browser configurations. Optional: set `backend = "brwsr"` under
+`[extraction]` in a dedicated config to use that backend without `-B`.
 
 ## Usage
 

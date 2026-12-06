@@ -39,7 +39,7 @@ type ExtractionConfig struct {
 	MinContentLength  int    `toml:"min_content_length"`
 	RemoveAds         bool   `toml:"remove_ads"`
 	CleanHTML         bool   `toml:"clean_html"`
-	Backend           string `toml:"backend"` // empty = auto; readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift
+	Backend           string `toml:"backend"` // empty = auto; readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift, brwsr
 
 	// Tavily extraction settings
 	Tavily TavilyExtractionConfig `toml:"tavily"`
@@ -49,6 +49,13 @@ type ExtractionConfig struct {
 
 	// Defuddle proxy settings
 	Defuddle DefuddleExtractionConfig `toml:"defuddle"`
+
+	Brwsr BrwsrExtractionConfig `toml:"brwsr"`
+}
+
+type BrwsrExtractionConfig struct {
+	SSHHost string `toml:"ssh_host" mapstructure:"ssh_host"`
+	Profile string `toml:"profile" mapstructure:"profile"`
 }
 
 // TavilyExtractionConfig holds Tavily Extract API settings
@@ -258,6 +265,11 @@ wait_for_selector = ""     # CSS selector to wait for (optional)
 min_content_length = 100   # Minimum content length to consider valid
 remove_ads = true          # Remove advertisement blocks
 clean_html = true          # Clean HTML before processing
+
+# Optional, used only with backend = "brwsr" or -B brwsr.
+[extraction.brwsr]
+ssh_host = ""              # empty = local bridge; otherwise SSH alias or user@host
+profile = ""               # optional; required when the bridge has multiple profiles
 
 [output]
 # Default output format

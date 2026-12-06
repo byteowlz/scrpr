@@ -38,6 +38,11 @@ clean_html = true          # Clean HTML before processing
 [extraction.defuddle]
 base_url = ""   # e.g. http://localhost:8890
 
+# Optional, used only with backend = "brwsr" or -B brwsr.
+[extraction.brwsr]
+ssh_host = ""  # local bridge; or SSH alias / user@host
+profile = ""   # choose a profile when multiple are connected
+
 [output]
 # Default output format
 default_format = "text"    # text, markdown

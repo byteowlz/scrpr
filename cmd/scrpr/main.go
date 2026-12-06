@@ -126,7 +126,7 @@ func init() {
 	rootCmd.Flags().Float64Var(&delay, "delay", 0, "delay in seconds between requests (rate limiting)")
 
 	// Extraction backend flags
-	rootCmd.Flags().StringVarP(&extractBackend, "extract-backend", "B", "", "extraction backend (readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift)")
+	rootCmd.Flags().StringVarP(&extractBackend, "extract-backend", "B", "", "extraction backend (readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift, brwsr)")
 	rootCmd.Flags().IntVar(&redditComments, "reddit-comments", 50, "maximum archived comments per Reddit post (0–100)")
 	rootCmd.Flags().BoolVar(&thread, "thread", true, "include X/Twitter threads and archived Reddit comments (default)")
 	rootCmd.Flags().BoolVar(&noThread, "no-thread", false, "extract only the linked post or comment")
@@ -588,6 +588,9 @@ func processURLBackend(ctx context.Context, url string, cfg *config.Config, back
 	case extractor.ArcticShiftSource:
 		backend = archiveBackend()
 
+	case extractor.BrwsrSource:
+		backend = extractor.NewBrwsrBackend(cfg.Extraction.Brwsr.SSHHost, cfg.Extraction.Brwsr.Profile)
+
 	case "defuddle":
 		baseURL := cfg.Extraction.Defuddle.BaseURL
 		if baseURL == "" {
@@ -599,9 +602,13 @@ func processURLBackend(ctx context.Context, url string, cfg *config.Config, back
 		)
 
 	default:
-		return nil, fmt.Errorf("unknown extraction backend: %s (available: readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift)", backendName)
+		return nil, fmt.Errorf("unknown extraction backend: %s (available: readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift, brwsr)", backendName)
 	}
 
+	return extractWithBackend(ctx, url, backend)
+}
+
+func extractWithBackend(ctx context.Context, url string, backend extractor.Backend) (*ProcessResult, error) {
 	result, err := backend.Extract(ctx, url, outputFormat)
 	if err != nil {
 		return nil, fmt.Errorf("extraction failed: %w", err)
