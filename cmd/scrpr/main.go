@@ -59,6 +59,7 @@ var (
 	noThread          bool
 	quotes            bool
 	noQuotes          bool
+	redditComments    int
 )
 
 // version is overridden at release time via -ldflags "-X main.version=...".
@@ -71,6 +72,7 @@ var rootCmd = &cobra.Command{
 	Long: `scrpr is a CLI tool that extracts the main content from websites.
 It supports multiple extraction backends, browser cookie integration, and pipe operations.`,
 	Version:       version,
+	Args:          cobra.ArbitraryArgs, // URLs are positional arguments, not subcommands.
 	RunE:          run,
 	SilenceErrors: true,
 	SilenceUsage:  true,
@@ -87,6 +89,7 @@ func main() {
 
 func init() {
 	cobra.OnInitialize(initConfig)
+	rootCmd.AddCommand(newRedditCommand(extractor.NewArcticShiftBackend(0).Search))
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default: $XDG_CONFIG_HOME/scrpr/config.toml)")
 
@@ -123,9 +126,10 @@ func init() {
 	rootCmd.Flags().Float64Var(&delay, "delay", 0, "delay in seconds between requests (rate limiting)")
 
 	// Extraction backend flags
-	rootCmd.Flags().StringVarP(&extractBackend, "extract-backend", "B", "", "extraction backend (readability, tavily, jina, fxtwitter, vxtwitter, defuddle)")
-	rootCmd.Flags().BoolVar(&thread, "thread", true, "extract the entire X/Twitter thread for tweet URLs (default)")
-	rootCmd.Flags().BoolVar(&noThread, "no-thread", false, "extract only the focal X/Twitter tweet, not the whole thread")
+	rootCmd.Flags().StringVarP(&extractBackend, "extract-backend", "B", "", "extraction backend (readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift)")
+	rootCmd.Flags().IntVar(&redditComments, "reddit-comments", 50, "maximum archived comments per Reddit post (0–100)")
+	rootCmd.Flags().BoolVar(&thread, "thread", true, "include X/Twitter threads and archived Reddit comments (default)")
+	rootCmd.Flags().BoolVar(&noThread, "no-thread", false, "extract only the linked post or comment")
 	rootCmd.Flags().BoolVar(&quotes, "quotes", true, "also fetch quoted posts/threads for tweet URLs (default)")
 	rootCmd.Flags().BoolVar(&noQuotes, "no-quotes", false, "do not fetch quoted posts/threads for tweet URLs")
 
@@ -399,6 +403,10 @@ func processURL(url string, cfg *config.Config) (*ProcessResult, error) {
 
 	// Check if we should use an alternative extraction backend
 	backend := extractBackend
+	if backend == "" && extractor.IsRedditURL(url) {
+		// An archive miss is not permission to fetch the live site.
+		return processURLBackend(ctx, url, cfg, extractor.ArcticShiftSource)
+	}
 	if backend == "" || backend == "readability" {
 		// Auto-route X/Twitter status URLs to fxtwitter: public, no-key, and
 		// login-gated for local/jina extraction. Falls through on failure.
@@ -577,6 +585,9 @@ func processURLBackend(ctx context.Context, url string, cfg *config.Config, back
 	case "ytscrape":
 		backend = extractor.NewYtScrapeBackend(time.Duration(timeout) * time.Second)
 
+	case extractor.ArcticShiftSource:
+		backend = archiveBackend()
+
 	case "defuddle":
 		baseURL := cfg.Extraction.Defuddle.BaseURL
 		if baseURL == "" {
@@ -588,7 +599,7 @@ func processURLBackend(ctx context.Context, url string, cfg *config.Config, back
 		)
 
 	default:
-		return nil, fmt.Errorf("unknown extraction backend: %s (available: readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape)", backendName)
+		return nil, fmt.Errorf("unknown extraction backend: %s (available: readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift)", backendName)
 	}
 
 	result, err := backend.Extract(ctx, url, outputFormat)
@@ -615,7 +626,8 @@ type ProcessResult struct {
 // Order matters for readability; known tweet keys are prioritized.
 func renderMetadata(md map[string]string) string {
 	order := []string{
-		"url", "screen_name", "name", "description",
+		"url", "source", "subreddit", "author", "archived_score", "archived_comments", "retrieved_on", "parent_id",
+		"screen_name", "name", "description",
 		"likes", "retweets", "replies", "bookmarks", "views",
 		"created_at", "lang", "replying_to", "thread_posts", "quoted_threads",
 		"quote_author", "quote_text", "note_tweet",

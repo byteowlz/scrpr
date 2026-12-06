@@ -39,7 +39,7 @@ type ExtractionConfig struct {
 	MinContentLength  int    `toml:"min_content_length"`
 	RemoveAds         bool   `toml:"remove_ads"`
 	CleanHTML         bool   `toml:"clean_html"`
-	Backend           string `toml:"backend"` // readability (default), tavily, jina, fxtwitter, vxtwitter, defuddle
+	Backend           string `toml:"backend"` // empty = auto; readability, tavily, jina, fxtwitter, vxtwitter, defuddle, ytscrape, arcticshift
 
 	// Tavily extraction settings
 	Tavily TavilyExtractionConfig `toml:"tavily"`

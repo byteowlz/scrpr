@@ -21,7 +21,7 @@ integration, and UNIX pipe operations.
 ```bash
 git clone https://github.com/byteowlz/scrpr.git
 cd scrpr
-go build -o scrpr cmd/scrpr/main.go
+go build -o scrpr ./cmd/scrpr
 ```
 
 ## Quick Start
@@ -48,13 +48,14 @@ After changing the adapter, update the manifest's `execution.sha256`, register t
 
 ## Extraction Backends
 
-scrpr supports three extraction backends:
+Some commonly used extraction backends:
 
 | Backend | Flag | Auth | Best For |
 |---------|------|------|----------|
 | **readability** (default) | `-B readability` | None | Fast, local, most sites |
 | **tavily** | `-B tavily` | API key | JS-heavy sites, better quality |
 | **jina** | `-B jina` | Optional | Free, no auth needed, decent quality |
+| **arcticshift** | `-B arcticshift` | None | Archived Reddit posts and comments (auto-routed by default) |
 
 ### Readability (Default)
 
@@ -161,6 +162,38 @@ sx "query" -L -n 10 | scrpr --delay 0.5 --continue-on-error
 sx "query" -L -n 5 | scrpr -q --format markdown > output.md
 ```
 
+### Reddit archive
+
+In automatic mode, Reddit post and comment permalinks (including Old Reddit
+and `redd.it` post links) are read from [Arctic Shift](https://arctic-shift.photon-reddit.com).
+No Reddit account, cookies, or API key are needed. An archive miss does not
+fall back to Reddit. For opaque `/s/` share links, copy the full permalink.
+
+```bash
+# Read an archived post and up to 50 comments, oldest first (flat, with parent IDs)
+scrpr https://redd.it/7cff0b --format markdown
+scrpr https://redd.it/7cff0b --no-thread            # post only
+scrpr https://redd.it/7cff0b --reddit-comments 100  # optional limit, 0 to 100
+
+# Search titles and post bodies in a subreddit for a time window
+scrpr reddit search --subreddit golang --after 2024-01-01 --before 2024-02-01 --format json compiler
+
+# List/search comments under a post; a full comment permalink reads just that comment
+scrpr reddit search --kind comments --thread 7cff0b --format json
+
+# Feed result permalinks back to scrpr
+scrpr reddit search --subreddit golang --limit 5 --format urls | scrpr --no-thread
+```
+
+Search returns one page of up to 100 entries ordered by creation time
+(`--sort asc|desc`), not score or relevance. Keyword search requires a
+subreddit or author; comments also support keywords scoped to a thread.
+If JSON reports `limit_reached`, narrow the time window and deduplicate
+overlapping results by ID. JSON includes archive provenance, canonical
+`reddit_url` values, and snapshot fields when available.
+The archive can be hours or more behind and miss records altogether; scores
+and comment counts are archived snapshots, not a measure of what's hot now.
+
 ### X/Twitter Threads
 
 Tweet URLs are auto-routed to the fxtwitter backend (no API key needed) and
@@ -187,17 +220,18 @@ scrpr --no-quotes https://x.com/user/status/123
 scrpr --include-metadata https://x.com/user/status/123
 ```
 
-Thread and quote extraction apply to the fxtwitter/vxtwitter backends; if the
-thread fetch fails, scrpr falls back to the single tweet. `thread_posts` and
+For the fxtwitter/vxtwitter backends, if the thread fetch fails, scrpr falls
+back to the single tweet. `thread_posts` and
 `quoted_threads` counts are added to the metadata.
 
 ### All Flags
 
 ```
 Flags:
-  -B, --extract-backend string   extraction backend (readability, tavily, jina, fxtwitter, vxtwitter)
-      --thread                   extract entire X/Twitter thread for tweet URLs (default)
-      --no-thread                extract only the focal X/Twitter tweet
+  -B, --extract-backend string   override auto-routing (see scrpr --help for backends)
+      --thread                   include X/Twitter threads and archived Reddit comments (default)
+      --no-thread                extract only the linked post or comment
+      --reddit-comments int      maximum archived comments per Reddit post (default 50)
       --quotes                   also fetch quoted posts/threads for tweet URLs (default)
       --no-quotes                do not fetch quoted posts/threads
   -f, --file string              read URLs from file
@@ -243,7 +277,7 @@ requests to that domain start with the known-good agent.
 
 ```toml
 [extraction]
-backend = "readability"          # readability, tavily, jina
+backend = ""                     # auto; choose a backend to override routing
 min_content_length = 100
 remove_ads = true
 
