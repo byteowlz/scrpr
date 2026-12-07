@@ -72,6 +72,36 @@ type fxV2Author struct {
 	Description string `json:"description"`
 }
 
+// fxArticle is the Draft.js payload shared by the single and thread APIs.
+type fxArticle struct {
+	Title       string `json:"title"`
+	PreviewText string `json:"preview_text"`
+	Content     struct {
+		Blocks []struct {
+			Text string `json:"text"`
+		} `json:"blocks"`
+	} `json:"content"`
+}
+
+func (a *fxArticle) body(fallback string) string {
+	if a == nil {
+		return fallback
+	}
+	var blocks []string
+	for _, b := range a.Content.Blocks {
+		if s := strings.TrimSpace(b.Text); s != "" {
+			blocks = append(blocks, s)
+		}
+	}
+	if len(blocks) > 0 {
+		return strings.Join(blocks, "\n")
+	}
+	if preview := strings.TrimSpace(a.PreviewText); preview != "" {
+		return preview
+	}
+	return fallback
+}
+
 // fxV2Status is one post in a v2 API response (subset).
 type fxV2Status struct {
 	Type       string     `json:"type"` // "status", or "tombstone" for unavailable posts
@@ -86,6 +116,7 @@ type fxV2Status struct {
 	Views      int64      `json:"views"`
 	CreatedAt  string     `json:"created_at"`
 	Lang       string     `json:"lang"`
+	Article    *fxArticle `json:"article"`
 	ReplyingTo *struct {
 		ScreenName string `json:"screen_name"`
 		Status     string `json:"status"`
@@ -134,15 +165,7 @@ type fxtweetResponse struct {
 				Name       string `json:"name"`
 			} `json:"author"`
 		} `json:"quote"`
-		Article *struct {
-			Title       string `json:"title"`
-			PreviewText string `json:"preview_text"`
-			Content     struct {
-				Blocks []struct {
-					Text string `json:"text"`
-				} `json:"blocks"`
-			} `json:"content"`
-		} `json:"article"`
+		Article *fxArticle `json:"article"`
 	} `json:"tweet"`
 }
 
@@ -199,21 +222,10 @@ func (f *FxtwitterBackend) extractSingle(ctx context.Context, url string, format
 		return nil, fmt.Errorf("%s: API returned code %d", f.NameID, fr.Code)
 	}
 
-	content := fr.Tweet.Text
+	content := fr.Tweet.Article.body(fr.Tweet.Text)
 	title := ""
 	if fr.Tweet.Article != nil {
-		// note-tweet / article: reconstruct body from draftjs blocks
-		var blocks []string
-		for _, b := range fr.Tweet.Article.Content.Blocks {
-			if s := strings.TrimSpace(b.Text); s != "" {
-				blocks = append(blocks, s)
-			}
-		}
 		title = fr.Tweet.Article.Title
-		content = strings.Join(blocks, "\n")
-		if content == "" {
-			content = fr.Tweet.Article.PreviewText
-		}
 	}
 
 	if format == "text" {
@@ -264,7 +276,7 @@ func (f *FxtwitterBackend) extractThread(ctx context.Context, url string, format
 	// single-tweet path (no byline heading) so plain tweet URLs are unchanged.
 	var content string
 	if len(posts) == 1 {
-		content = posts[0].Text
+		content = posts[0].Article.body(posts[0].Text)
 	} else {
 		content = renderThread(posts, format)
 	}
@@ -301,7 +313,10 @@ func (f *FxtwitterBackend) extractThread(ctx context.Context, url string, format
 	}
 
 	title := ""
-	if len(posts) > 1 {
+	if focal.Article != nil {
+		md["note_tweet"] = "true"
+		title = focal.Article.Title
+	} else if len(posts) > 1 {
 		title = fmt.Sprintf("Thread by @%s", posts[0].Author.ScreenName)
 	}
 	if quotedThreads > 0 {
@@ -356,11 +371,28 @@ func (f *FxtwitterBackend) fetchThreadPosts(ctx context.Context, id string) (*fx
 		return nil, nil, fmt.Errorf("%s: thread %s contains no accessible posts", f.NameID, id)
 	}
 
-	focal := tr.Status
+	return reconcileFocalArticle(tr.Status, posts), posts, nil
+}
+
+// Some responses include the article in only one copy of the focal post.
+// Reuse that article for both thread rendering and focal metadata.
+func reconcileFocalArticle(focal *fxV2Status, posts []fxV2Status) *fxV2Status {
 	if focal == nil || focal.Type != "status" {
-		focal = &posts[0]
+		return &posts[0]
 	}
-	return focal, posts, nil
+	for i := range posts {
+		post := &posts[i]
+		if post.ID != focal.ID {
+			continue
+		}
+		if post.Article == nil {
+			post.Article = focal.Article
+		} else if focal.Article == nil {
+			focal.Article = post.Article
+		}
+		break
+	}
+	return focal
 }
 
 // quoteSections fetches the unique quoted posts/threads referenced by posts
@@ -412,7 +444,7 @@ func (f *FxtwitterBackend) quoteSections(ctx context.Context, posts []fxV2Status
 			b.WriteString("\n\n[" + heading + "]\n")
 		}
 		if len(qposts) == 1 {
-			b.WriteString(qposts[0].Text)
+			b.WriteString(qposts[0].Article.body(qposts[0].Text))
 		} else {
 			b.WriteString(renderThread(qposts, format))
 		}
@@ -445,7 +477,7 @@ func renderThread(posts []fxV2Status, format string) string {
 		} else {
 			b.WriteString(heading + "\n")
 		}
-		b.WriteString(p.Text)
+		b.WriteString(p.Article.body(p.Text))
 		b.WriteString("\n")
 	}
 	return b.String()

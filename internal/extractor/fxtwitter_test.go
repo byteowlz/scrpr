@@ -61,6 +61,36 @@ const threadFixture = `{
 	]
 }`
 
+func TestFxtwitterThreadPreservesArticle(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/2/thread/100":
+			// The focal object may contain the article even if its thread copy does not.
+			io.WriteString(w, `{"code":200,"status":{"type":"status","id":"100","text":"teaser","article":{"title":"A long read","preview_text":"preview","content":{"blocks":[{"text":"First article paragraph"},{"text":"  "},{"text":"Second article paragraph"}]}},"quote":{"id":"200"}},"thread":[{"type":"status","id":"100","text":"teaser","quote":{"id":"200"}}]}`)
+		case "/2/thread/200":
+			io.WriteString(w, `{"code":200,"thread":[{"type":"status","id":"200","text":"quote teaser","author":{"screen_name":"bob"},"article":{"preview_text":"Quoted article preview"}},{"type":"status","id":"201","text":"Quoted thread reply","author":{"screen_name":"bob"}}]}`)
+		default:
+			t.Errorf("unexpected API request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	b := NewFxtwitterBackend("fxtwitter", 0, true, true)
+	b.BaseURL = srv.URL
+	got, err := b.Extract(t.Context(), "https://x.com/alice/status/100", "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"First article paragraph\nSecond article paragraph", "Quoted article preview", "Quoted thread reply"} {
+		if !strings.Contains(got.Content, want) {
+			t.Errorf("missing %q in %q", want, got.Content)
+		}
+	}
+	if got.Title != "A long read" || got.Metadata["note_tweet"] != "true" || strings.Contains(got.Content, "teaser") {
+		t.Errorf("unexpected result: %+v", got)
+	}
+}
+
 // TestFxtwitterThreadExtraction verifies --thread mode hits /2/thread/:id and
 // renders every accessible post, skipping tombstones.
 func TestFxtwitterThreadExtraction(t *testing.T) {

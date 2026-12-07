@@ -254,7 +254,8 @@ scrpr --include-metadata https://x.com/user/status/123
 ```
 
 For the fxtwitter/vxtwitter backends, if the thread fetch fails, scrpr falls
-back to the single tweet. `thread_posts` and
+back to the single tweet. Thread and quote output includes the full text of
+attached X Articles when FxTwitter supplies it. `thread_posts` and
 `quoted_threads` counts are added to the metadata.
 
 ### All Flags
