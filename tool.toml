@@ -16,7 +16,7 @@ Built for both humans and AI agents. Use the CLI for quick extraction, pipe for 
 
 language = "go"
 category = "toolz"
-version = "1.4.0"
+version = "1.5.0"
 license = "MIT"
 
 # ============================================================================
@@ -54,7 +54,15 @@ description = "Full pipe-friendly design, pairs with sx for search-to-content pi
 
 [[features]]
 title = "X/Twitter Threads"
-description = "Tweet URLs return the entire unrolled thread by default, numbered per post, with quoted posts and quoted threads appended automatically; --no-thread / --no-quotes to narrow"
+description = "Read unrolled threads, quoted posts, and full X Articles when available; use --no-thread or --no-quotes to narrow"
+
+[[features]]
+title = "Reddit Archive"
+description = "Read Reddit permalinks and search archived posts and comments through Arctic Shift without an API key"
+
+[[features]]
+title = "Optional Browser Bridge"
+description = "Read rendered page text in background tabs in a user-configured local or remote Chromium browser"
 
 [[features]]
 title = "Multiple Output Formats"
